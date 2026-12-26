@@ -2,7 +2,7 @@ const $=id=>document.getElementById(id);
 let S={dist:0,pts:[],route:[],wheel:2105};
 try{Object.assign(S,JSON.parse(localStorage.gowes))}catch{}
 const save=()=>{try{localStorage.gowes=JSON.stringify(S)}catch{$('src').textContent='Penyimpanan penuh'}};
-let rec=false,pos=null,prev=null,speed=0,zoom=1,wheelAt=0,gpsAt=0,lock,alerted=0,alts=[],odo=0,hrs={n:0,sum:0,max:0};
+let hd=0,fit=null,rec=false,pos=null,prev=null,speed=0,zoom=1,wheelAt=0,gpsAt=0,lock,alerted=0,alts=[],odo=0,hrs={n:0,sum:0,max:0};
 
 const meters=(a,b)=>{const k=111320,x=(b[1]-a[1])*k*Math.cos(a[0]*Math.PI/180),y=(b[0]-a[0])*k;return Math.hypot(x,y)};
 const wheelOn=()=>Date.now()-wheelAt<5000;
@@ -18,6 +18,7 @@ function onGps(g){
   let v=c.speed!=null?c.speed*3.6:(dt>0?d/dt*3.6:0);
   if(v>100) return;
   if(v<2) v=0;
+  if(v>0&&prev&&d>3) hd=c.heading??(Math.atan2((p[1]-prev.p[1])*Math.cos(p[0]*Math.PI/180),p[0]-prev.p[0])*180/Math.PI);
   pos=p; gpsAt=Date.now();
   if(!wheelOn()){
     speed=v===0?0:speed*0.3+v*0.7;
@@ -47,24 +48,73 @@ function route(){
   }
   $('left').textContent=`🏁 ${(left/1000).toFixed(2)} km`;
   const out=best>50;
-  $('turn').textContent=out?`Keluar rute ${Math.round(best)} m`:'Di jalur';
+  $('turn').textContent=out?`Keluar rute ${Math.round(best)} m`:nextTurn(after-left,left);
   if(out&&Date.now()-alerted>15000){alerted=Date.now();beep();navigator.vibrate?.([300,100,300])}
 }
 let audio;
 function beep(){if(!audio)return;const o=audio.createOscillator();o.connect(audio.destination);o.frequency.value=880;o.start();o.stop(audio.currentTime+.4)}
 
-function draw(){
-  const c=$('map'),w=c.width=c.clientWidth,h=c.height=c.clientHeight,x=c.getContext('2d');
-  const o=pos||S.route[0]; if(!o) return;
-  const ppm=0.3*zoom,k=111320,cos=Math.cos(o[0]*Math.PI/180);
-  const xy=p=>[w/2+(p[1]-o[1])*k*cos*ppm,h/2-(p[0]-o[0])*k*ppm];
-  for(const [line,color,size] of [[S.route,'#22a84a',9],[S.pts,'#17b8e8',5]]){
-    x.beginPath();line.forEach((p,i)=>x[i?'lineTo':'moveTo'](...xy(p)));
-    x.strokeStyle=color;x.lineWidth=size;x.lineJoin=x.lineCap='round';x.stroke();
-  }
-  if(pos){x.beginPath();x.arc(w/2,h/2,10,0,7);x.fillStyle='#1e63e8';x.fill();x.strokeStyle='#fff';x.lineWidth=3;x.stroke()}
-  const m=Math.round(60/ppm);$('scale').textContent=m+' m';$('scale').style.width='60px';
+const tiles=new Map();
+const web=location.protocol.startsWith('http'); // tanpa alamat web, server peta menolak (403)
+function tile(z,x,y){
+  const u=`https://tile.openstreetmap.org/${z}/${x}/${y}.png`;
+  let i=tiles.get(u);
+  if(!i){i=new Image();i.referrerPolicy='strict-origin-when-cross-origin';i.crossOrigin='anonymous';i.onload=draw;i.onerror=()=>setTimeout(()=>tiles.delete(u),15000);i.src=u;tiles.set(u,i);if(tiles.size>200)tiles.delete(tiles.keys().next().value)}
+  return i;
 }
+const merc=p=>{const r=p[0]*Math.PI/180;return[(p[1]+180)/360,(1-Math.log(Math.tan(r)+1/Math.cos(r))/Math.PI)/2]};
+let queued=false;
+function draw(){if(!queued){queued=true;requestAnimationFrame(paint)}}
+function paint(){
+  queued=false;
+  const c=$('map'),w=c.width=c.clientWidth,h=c.height=c.clientHeight,x=c.getContext('2d');
+  const o=fit?fit.c:pos||S.route[0]||[-7.7956,110.3695];
+  const ppm=(fit?fit.ppm:0.6)*zoom,world=ppm*40075016*Math.cos(o[0]*Math.PI/180);
+  const z=Math.max(3,Math.min(19,Math.round(Math.log2(world/256)))),n=2**z,size=world/n,m0=merc(o),cy=h/2+(fit?28:0);
+  const xy=p=>{const m=merc(p);return[w/2+(m[0]-m0[0])*world,cy+(m[1]-m0[1])*world]};
+  const left=m0[0]*world-w/2,top=m0[1]*world-cy;
+  for(let tx=Math.floor(left/size);tx*size<left+w;tx++)for(let ty=Math.floor(top/size);ty*size<top+h;ty++){
+    if(ty<0||ty>=n||!web)continue;const i=tile(z,(tx%n+n)%n,ty);
+    if(i.complete&&i.naturalWidth)x.drawImage(i,tx*size-left,ty*size-top,size+1,size+1);
+  }
+  if(!web){x.font='700 14px sans-serif';x.fillStyle='#14181b';x.fillText('Peta perlu dibuka lewat alamat https',10,h/2)}
+  x.lineJoin=x.lineCap='round';
+  for(const [line,color,wd] of [[S.route,'#0b6b2c',12],[S.route,'#27c24c',8],[S.pts,'#17c8f0',5]]){
+    x.beginPath();line.forEach((p,i)=>x[i?'lineTo':'moveTo'](...xy(p)));x.strokeStyle=color;x.lineWidth=wd;x.stroke();
+  }
+  // panah arah di sepanjang rute
+  let gap=30;x.strokeStyle='#06330f';x.lineWidth=2.5;
+  for(let i=1;i<S.route.length;i++){
+    const a=xy(S.route[i-1]),b=xy(S.route[i]),len=Math.hypot(b[0]-a[0],b[1]-a[1]);
+    if(!len)continue;const ang=Math.atan2(b[1]-a[1],b[0]-a[0]);
+    for(;gap<len;gap+=55){x.save();x.translate(a[0]+(b[0]-a[0])*gap/len,a[1]+(b[1]-a[1])*gap/len);x.rotate(ang);x.beginPath();x.moveTo(-3,-4);x.lineTo(2,0);x.lineTo(-3,4);x.stroke();x.restore()}
+    gap-=len;
+  }
+  if(pos){x.save();x.translate(...xy(pos));x.beginPath();x.arc(0,0,15,0,7);x.fillStyle='#1e63e8';x.fill();x.strokeStyle='#fff';x.lineWidth=3;x.stroke();
+    x.rotate(hd*Math.PI/180);x.beginPath();x.moveTo(0,-9);x.lineTo(7,7);x.lineTo(0,3);x.lineTo(-7,7);x.fillStyle='#fff';x.fill();x.restore()}
+  const nice=[20,50,100,200,500,1000,2000,5000,10000].find(v=>v*ppm>=40)||20000;
+  $('scale').textContent=nice<1000?nice+' m':nice/1000+' km';$('scale').style.width=Math.round(nice*ppm)+'px';
+}
+
+// Belokan dihitung dari bentuk garis rute
+let turnSrc,turns=[];
+function findTurns(){
+  const r=S.route,cum=[0];for(let i=1;i<r.length;i++)cum[i]=cum[i-1]+meters(r[i-1],r[i]);
+  const brg=(a,b)=>Math.atan2((b[1]-a[1])*Math.cos(a[0]*Math.PI/180),b[0]-a[0])*180/Math.PI;
+  turns=[];turnSrc=r;
+  for(let j=1;j<r.length-1;j++){
+    let a=j-1,b=j+1;while(a>0&&cum[j]-cum[a]<20)a--;while(b<r.length-1&&cum[b]-cum[j]<20)b++;
+    const d=((brg(r[j],r[b])-brg(r[a],r[j])+540)%360)-180;
+    if(Math.abs(d)>45&&(!turns.length||cum[j]-turns.at(-1).at>40))turns.push({at:cum[j],icon:d<0?'↰':'↱'});
+  }
+}
+function nextTurn(done,left){
+  if(turnSrc!==S.route)findTurns();
+  const t=turns.find(t=>t.at>done+5);
+  const d=t?t.at-done:left;
+  return `${t?t.icon:'🏁'} ${d<1000?Math.round(d/10)*10+' m':(d/1000).toFixed(1)+' km'}`;
+}
+$('cmp').onclick=()=>{if(fit){fit=null;zoom=1;draw()}else if(S.route.length>1)overview()};
 
 // Sensor Bluetooth: CSC (kecepatan/cadence) dan detak jantung
 let lastW,lastC,cadAt=0;
@@ -103,18 +153,29 @@ async function connect(type){
 }
 
 const wake=async()=>{try{lock=await navigator.wakeLock.request('screen')}catch{}};
-$('go').onclick=()=>{rec=!rec;audio||=new AudioContext();$('go').textContent=rec?'Jeda':'Lanjut';$('rec').textContent=rec?'● REC':'';wake();save()};
+$('go').onclick=()=>{rec=!rec;if(rec){fit=null;zoom=1;draw()}audio||=new AudioContext();$('go').textContent=rec?'❚❚':'▶';$('go').setAttribute('aria-label',rec?'Jeda':'Lanjut');$('rec').textContent=rec?'● REC':'';wake();save()};
 document.onvisibilitychange=()=>{if(!document.hidden)wake()};
 $('menu').onclick=()=>$('dlg').showModal();$('close').onclick=()=>$('dlg').close();
 document.querySelectorAll('[data-s]').forEach(b=>b.onclick=()=>connect(b.dataset.s));
 $('in').onclick=()=>{zoom*=1.6;draw()};$('out').onclick=()=>{zoom/=1.6;draw()};
 $('wheel').value=S.wheel;$('wheel').onchange=e=>{S.wheel=+e.target.value||2105;save()};
+function overview(){
+  const c=$('map'),la=S.route.map(p=>p[0]),lo=S.route.map(p=>p[1]);
+  const lim=a=>a.reduce((m,v)=>[Math.min(m[0],v),Math.max(m[1],v)],[a[0],a[0]]);
+  const [s,n]=lim(la),[w,e]=lim(lo),mid=[(s+n)/2,(w+e)/2];
+  const dx=meters([mid[0],w],[mid[0],e])||1,dy=meters([s,mid[1]],[n,mid[1]])||1;
+  fit={c:mid,ppm:Math.min((c.clientWidth-140)/dx,(c.clientHeight-170)/dy)};zoom=1;draw();
+}
+$('pick').onclick=()=>$('gpx').click();
 $('gpx').onchange=async e=>{
-  const f=e.target.files[0];if(!f)return;
+  const f=e.target.files[0];e.target.value='';if(!f)return;
   const x=new DOMParser().parseFromString(await f.text(),'text/xml');
-  let n=[...x.querySelectorAll('trkpt')];if(!n.length)n=[...x.querySelectorAll('rtept')];
-  if(n.length<2)return alert('File ini tidak berisi rute');
-  S.route=n.map(p=>[+p.getAttribute('lat'),+p.getAttribute('lon')]);save();$('turn').textContent='Rute dimuat';route();draw();$('dlg').close();
+  let n=[...x.getElementsByTagName('trkpt')];if(!n.length)n=[...x.getElementsByTagName('rtept')];
+  const r=n.map(p=>[parseFloat(p.getAttribute('lat')),parseFloat(p.getAttribute('lon'))]).filter(p=>p.every(Number.isFinite));
+  if(r.length<2)return alert('File ini bukan GPX yang berisi rute');
+  S.route=r;save();$('dlg').close();
+  const km=(r.reduce((t,p,i)=>i?t+meters(r[i-1],p):0,0)/1000).toFixed(2);
+  overview();$('turn').textContent=`Rute ${km} km`;$('left').textContent=`🏁 ${km} km`;
 };
 $('exp').onclick=()=>{
   const body=S.pts.map(p=>`<trkpt lat="${p[0]}" lon="${p[1]}">${p[2]!=null?`<ele>${p[2]}</ele>`:''}<time>${new Date(p[3]).toISOString()}</time></trkpt>`).join('');
