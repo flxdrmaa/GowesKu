@@ -1,0 +1,21 @@
+<!doctype html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#000000"><title>GowesKu</title><link rel="manifest" href="manifest.json"><link rel="stylesheet" href="style.css"></head><body>
+<header><span id="sig">GPS –</span><span id="src">Sumber: GPS</span><b id="clock">--:--</b><span id="rec"></span><span id="bat">--%</span></header>
+<main><canvas id="map"></canvas>
+<div id="turn">Belum ada rute</div>
+<button class="rnd" id="out" style="left:8px;top:8px">−</button><button class="rnd" id="in" style="left:8px;top:64px">+</button>
+<div id="left"></div><div id="scale"></div></main>
+<section id="hr"><b>♥ <span id="bpm">--</span></b><small>bpm</small><div>AVG: <span id="avg">--</span><br>MAX: <span id="max">--</span></div></section>
+<div id="zone"><i></i><i></i><i></i><i></i><i></i><em id="mark">▼</em></div>
+<section id="grid">
+<div><label>Speed</label><b id="spd">0.0</b><small>k<br>m<br>h</small></div>
+<div><label>Distance</label><b id="dist">0.00</b><small>k<br>m</small></div>
+<div class="y"><label>Grade</label><b id="grade">--</b><small>%</small></div>
+<div><label>Cadence</label><b id="cad">--</b><small>r<br>p<br>m</small></div></section>
+<nav><button id="go">Mulai</button><button id="menu">Menu</button></nav>
+<dialog id="dlg">
+<button data-s="speed">Sambungkan sensor kecepatan/cadence</button>
+<button data-s="hr">Sambungkan sensor detak jantung</button>
+<label>Keliling ban (mm) <input id="wheel" type="number" value="2105"></label>
+<label>Impor rute GPX <input id="gpx" type="file" accept=".gpx"></label>
+<button id="exp">Ekspor perjalanan (GPX)</button><button id="reset">Hapus perjalanan</button><button id="close">Tutup</button></dialog>
+<script src="app.js"></script></body></html>
