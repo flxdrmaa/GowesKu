@@ -2,7 +2,7 @@ const $=id=>document.getElementById(id);
 let S={dist:0,pts:[],route:[],wheel:2105};
 try{Object.assign(S,JSON.parse(localStorage.gowes))}catch{}
 const save=()=>{try{localStorage.gowes=JSON.stringify(S)}catch{$('src').textContent='Penyimpanan penuh'}};
-let hd=0,fit=null,rec=false,pos=null,prev=null,speed=0,zoom=1,wheelAt=0,gpsAt=0,lock,alerted=0,alts=[],odo=0,hrs={n:0,sum:0,max:0};
+let autoFollow=false,hd=0,fit=null,rec=false,pos=null,prev=null,speed=0,zoom=1,wheelAt=0,gpsAt=0,lock,alerted=0,alts=[],odo=0,hrs={n:0,sum:0,max:0};
 
 const meters=(a,b)=>{const k=111320,x=(b[1]-a[1])*k*Math.cos(a[0]*Math.PI/180),y=(b[0]-a[0])*k;return Math.hypot(x,y)};
 const wheelOn=()=>Date.now()-wheelAt<5000;
@@ -13,11 +13,12 @@ function move(d){
 function onGps(g){
   const c=g.coords,p=[c.latitude,c.longitude];
   $('sig').textContent=`GPS ±${Math.round(c.accuracy)} m`;
-  if(c.accuracy>20) return;
+  if(c.accuracy>20){if(c.accuracy<=50){pos=p;draw()}return;}
   const dt=prev?(g.timestamp-prev.t)/1000:0, d=prev?meters(prev.p,p):0;
   let v=c.speed!=null?c.speed*3.6:(dt>0?d/dt*3.6:0);
   if(v>100) return;
   if(v<2) v=0;
+  if(autoFollow&&v>4){autoFollow=false;fit=null;zoom=1}
   if(v>0&&prev&&d>3) hd=c.heading??(Math.atan2((p[1]-prev.p[1])*Math.cos(p[0]*Math.PI/180),p[0]-prev.p[0])*180/Math.PI);
   pos=p; gpsAt=Date.now();
   if(!wheelOn()){
@@ -175,7 +176,7 @@ $('gpx').onchange=async e=>{
   if(r.length<2)return alert('File ini bukan GPX yang berisi rute');
   S.route=r;save();$('dlg').close();
   const km=(r.reduce((t,p,i)=>i?t+meters(r[i-1],p):0,0)/1000).toFixed(2);
-  overview();$('turn').textContent=`Rute ${km} km`;$('left').textContent=`🏁 ${km} km`;
+  overview();autoFollow=true;$('turn').hidden=false;$('turn').textContent=`Rute ${km} km`;$('left').textContent=`🏁 ${km} km`;
 };
 $('exp').onclick=()=>{
   const body=S.pts.map(p=>`<trkpt lat="${p[0]}" lon="${p[1]}">${p[2]!=null?`<ele>${p[2]}</ele>`:''}<time>${new Date(p[3]).toISOString()}</time></trkpt>`).join('');
@@ -198,3 +199,11 @@ navigator.geolocation.watchPosition(onGps,e=>$('sig').textContent=e.code===1?'Iz
 navigator.storage?.persist?.();
 if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
 addEventListener('resize',draw);draw();
+
+$('turn').hidden=S.route.length<2;
+let prompt_;
+addEventListener('beforeinstallprompt',e=>{e.preventDefault();prompt_=e});
+$('install').onclick=async()=>{
+  if(!prompt_) return alert('Di Chrome, ketuk titik tiga lalu pilih "Instal aplikasi" atau "Tambahkan ke layar utama". Alamatnya harus https.');
+  prompt_.prompt();await prompt_.userChoice;prompt_=null;
+};

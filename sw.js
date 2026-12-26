@@ -1,4 +1,4 @@
-const V='gowes-v9',F=['./','index.html','style.css','app.js','manifest.json','icon.svg','font-500.woff2','font-700.woff2'];
+const V='gowes-v10',F=['./','index.html','style.css','app.js','manifest.json','icon.svg','icon-192.png','icon-512.png','font-500.woff2','font-700.woff2'];
 self.addEventListener('install',e=>e.waitUntil(caches.open(V).then(c=>c.addAll(F))));
 self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(n=>n!==V&&n!=='tiles').map(n=>caches.delete(n))))));
 self.addEventListener('fetch',e=>{

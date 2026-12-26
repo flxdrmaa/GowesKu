@@ -78,6 +78,6 @@ main nav{position:absolute;right:8px;bottom:34px;flex-direction:column;padding:0
 main nav button,main #go{flex:none;width:52px;height:52px;min-height:0;border-radius:50%;border:2px solid #fff;font-size:20px;box-shadow:0 1px 5px #0005}
 main #menu{background:#fff;color:var(--ink)}
 @media (orientation:landscape){body{grid-template-rows:auto auto auto minmax(0,1fr)}main{grid-row:2/5}main nav button,main #go{width:46px;height:46px}}
-#turn{font-size:28px;padding:6px}
+#turn{font-size:18px;padding:6px}
 #osm{position:absolute;left:50%;bottom:0;transform:translateX(-50%);font-size:9px;color:#333;background:#fffc;padding:0 4px;white-space:nowrap}
-@media (orientation:landscape){#turn{right:60px;font-size:22px}}
+@media (orientation:landscape){#turn{right:60px;font-size:15px}}
